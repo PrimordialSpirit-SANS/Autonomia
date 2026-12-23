@@ -246,6 +246,48 @@ versioning follows [SemVer](https://semver.org/).
   live/test key parity is stated up front; and the dangerous dead export
   `invokeWithProviderFallback` is marked `@deprecated` in favor of the
   supported `inference.ts` execution path.
+- **Deep audit follow-up — phantom error codes, usage-log money fields and
+  console session-expiry UX.** Three cross-endpoint contract breaks and one
+  UX dead-end surfaced by the end-to-end re-audit are closed. (1) The
+  gateway/core emitted `INVALID_AI_KEY_CONFIGURATION`,
+  `AI_KEY_CONFIGURATION_UNAVAILABLE` and `AI_KEY_MANAGEMENT_UNAVAILABLE` on
+  the key-management surface — none registered in the console's
+  `ERROR_MESSAGE_KEYS` union, so the frontend's `knownErrorCode` discarded
+  them and users only ever saw the generic 400/503 fallback text, losing the
+  specific validation reason (e.g. an allowlist entry naming a
+  non-existent model). The emitted codes now align with the registered
+  `INVALID_AI_KEY_OPTIONS` / `AI_KEY_UNAVAILABLE`, and a contract test pins
+  every gateway-emitted code against the console error contract while
+  banning the phantom codes from returning. (2) `developerUsage.ts`
+  serialized log/detail rows with `reserved_usd_micros` /
+  `charged_usd_micros` / `refunded_usd_micros` numbers, violating the
+  `docs/openapi.yaml` UsageLog schema (`*_usd` fixed 6-decimal USD strings,
+  `additionalProperties: false`) — the console read `record.charged_usd`
+  per the contract, got `undefined`, and LogsPage rendered `$0.00` for every
+  row. Rows now expose `reserved_usd` / `charged_usd` / `refunded_usd` via
+  the shared `usdMicrosToDecimalString` helper, matching the summary
+  endpoint's `balance_usd`/`charged_usd` format, with tests pinning both
+  list and detail shapes. (3) The console's auth error parser read
+  `payload.error.code`, but the gateway's `/api/auth/*` errors use the flat
+  envelope `{error: string, code}` — `.code` on a string is `undefined`, so
+  every auth error degraded to `request_failed` and stable codes such as
+  `email_taken` / `registration_disabled` were lost; the parser now reads
+  the top-level `code` (object-envelope fallback kept for compatibility).
+  (4) A mid-session 401 on the developer API (session expired, epoch-bumped
+  or revoked) left the console showing a logged-in sidebar with stale
+  balance until a full page reload; `apiFetch` now notifies a
+  session-expired handler that `SessionProvider` registers to clear the
+  login state, letting the login wall navigate to `/login` — `/auth/*`
+  401s (wrong password, unauthenticated `/auth/me` probe) stay
+  protocol-level and never trigger the handler (vitest regression).
+  `docs/openapi.yaml` follows the code back to the shared contract: the
+  session playground documents the full OpenAI error-envelope status set
+  (400/402/404/408/409/413/429/503 via PublicError, 401 and pre-handler 403
+  via the flat management envelope), `image_url` accepts data-URL parts up
+  to 4,194,304 characters with the https:// 8192 limit stated,
+  `messages` gains `maxItems: 256`, `spend_used_usd` becomes the
+  fixed 6-decimal USD string the code always produced, and the API key
+  `name` parameter documents its printable-ASCII pattern.
 
 ## [0.1.0] - 2026-10-15
 

@@ -17,8 +17,18 @@ async function readAuthError(response: Response): Promise<AuthError> {
   } catch {
     payload = null;
   }
+  // gateway 的 /api/auth/* 錯誤形狀是扁平信封 {error: string, code}：
+  // error 是訊息字串，穩定碼在頂層 code。修復前只讀 payload.error.code
+  // —— 對字串取 .code 恆為 undefined，導致所有 auth 錯誤的 code 都退化
+  // 為 "request_failed"（email_taken、registration_disabled 等穩定碼被丟失
+  // 未來若以 code 分流 UX 即會踩雷）。相容物件信封（{error:{message,code}}）
+  // 作為後備。
+  const code =
+    (typeof payload?.code === "string" && payload.code) ||
+    (typeof payload?.error === "object" && payload.error !== null ? payload.error.code : null) ||
+    "request_failed";
   return {
-    code: String(payload?.error?.code || "request_failed"),
+    code: String(code),
     message: String(payload?.error || "") || t("errors.authRequestFailed"),
   };
 }

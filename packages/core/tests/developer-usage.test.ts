@@ -84,6 +84,14 @@ test("usage logs are cursor paginated and expose only Autonomia-owned model meta
   assert.equal(page.pagination.has_more, true);
   assert.equal(typeof page.pagination.next_cursor, "string");
   assert.equal(page.logs[0].request_id, "req_abcdefgh12345678");
+  // 金額欄位契約（docs/openapi.yaml UsageLog）：名為 *_usd、固定 6 位小數
+  // 字串；內部 *_usd_micros 欄名不得外洩（additionalProperties: false）。
+  assert.equal(page.logs[0].reserved_usd, "0.000004");
+  assert.equal(page.logs[0].charged_usd, "0.000002");
+  assert.equal(page.logs[0].refunded_usd, "0.000002");
+  assert.equal("reserved_usd_micros" in page.logs[0], false);
+  assert.equal("charged_usd_micros" in page.logs[0], false);
+  assert.equal("refunded_usd_micros" in page.logs[0], false);
   assert.equal(page.logs[0].requested_model, "autonomia/qwen-3.8-27b");
   assert.equal(page.logs[0].actual_model, "autonomia/qwen-3.8-27b");
   assert.equal(page.logs[0].provider, "autonomia");
@@ -116,6 +124,11 @@ test("request detail keeps a stable public shape without exposing routing audit"
   const detail: any = await store.detail("7", "req_abcdefgh12345678");
   assert.equal(detail.actual_model, detail.requested_model);
   assert.equal(detail.provider, "autonomia");
+  // 詳情面的金額欄位與 UsageLog 同一契約（*_usd 固定 6 位小數字串）。
+  assert.equal(detail.reserved_usd, "0.000004");
+  assert.equal(detail.charged_usd, "0.000002");
+  assert.equal(detail.refunded_usd, "0.000002");
+  assert.equal("charged_usd_micros" in detail, false);
   assert.equal("fallback_count" in detail, false);
   assert.equal("upstream_request_id" in detail, false);
   assert.equal(detail.error_code, "service_unavailable");

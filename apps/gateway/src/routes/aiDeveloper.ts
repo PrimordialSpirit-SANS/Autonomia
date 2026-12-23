@@ -28,6 +28,12 @@ const keyManagementLimiter = createRateLimit({
   keyGenerator: (c) => String(c.get("user")?.id || "unknown"),
 });
 
+// 金鑰管理面的穩定錯誤碼：與 console 端 AutonomiaPublicErrorCode 聯集
+// 對齊（ERROR_MESSAGE_KEYS 已有對應的 6 語系文案）。修復前後端發射
+// INVALID_AI_KEY_CONFIGURATION / AI_KEY_CONFIGURATION_UNAVAILABLE /
+// AI_KEY_MANAGEMENT_UNAVAILABLE，三者在整個 console 端零出現——前端
+// normalizeAutonomiaError 的 knownErrorCode 只認已註冊碼，未註冊碼退化
+// 為 statusErrorCode(400) 的泛用訊息，後端的具體驗證訊息被丟棄。
 function sendKeyError(c: AutonomiaContext, error: unknown) {
   const code = (error as { code?: string })?.code;
   if (code === "AI_KEY_LIMIT") {
@@ -37,7 +43,7 @@ function sendKeyError(c: AutonomiaContext, error: unknown) {
     return c.json(
       {
         error: (error as Error).message,
-        code: code || "INVALID_AI_KEY_CONFIGURATION",
+        code: code || "INVALID_AI_KEY_OPTIONS",
       },
       400,
     );
@@ -46,7 +52,7 @@ function sendKeyError(c: AutonomiaContext, error: unknown) {
     return c.json(
       {
         error: "Autonomia key management is temporarily unavailable.",
-        code: "AI_KEY_CONFIGURATION_UNAVAILABLE",
+        code: "AI_KEY_UNAVAILABLE",
       },
       503,
     );
@@ -56,7 +62,7 @@ function sendKeyError(c: AutonomiaContext, error: unknown) {
   return c.json(
     {
       error: "Autonomia key management is temporarily unavailable.",
-      code: "AI_KEY_MANAGEMENT_UNAVAILABLE",
+      code: "AI_KEY_UNAVAILABLE",
     },
     503,
   );

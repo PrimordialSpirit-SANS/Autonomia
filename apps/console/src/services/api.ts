@@ -46,6 +46,20 @@ function invalidateCsrfTokenCache() {
   csrfTokenPromise = null;
 }
 
+// 會話中途失效通知（401 hook）：開發者 API 的 401 表示 cookie 會話已過期
+// 或被撤銷（session_epoch bump、revokeAutonomiaSessions、自然到期）。修復
+// 前各頁面只會把 401 當作普通錯誤顯示，側欄仍顯示已登入與餘額，使用者
+// 需整頁重載才會回登入頁。註冊方（SessionProvider）收到通知後清除登入
+// 狀態，登入牆（ConsoleLayout 的 user null → Navigate /login）自然接手。
+// /auth/* 路徑的 401（登入密碼錯誤、/auth/me 未登入探測）是正常協定行為，
+// 不觸發。
+type AutonomiaSessionExpiredHandler = () => void;
+let sessionExpiredHandler: AutonomiaSessionExpiredHandler | null = null;
+
+export function setAutonomiaSessionExpiredHandler(handler: AutonomiaSessionExpiredHandler | null) {
+  sessionExpiredHandler = handler;
+}
+
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   const method = (init.method ?? "GET").toUpperCase();
@@ -61,6 +75,11 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     }
   }
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "include" });
+  // 會話失效通知：非 /auth/* 路徑的 401 代表已登入會話被撤銷/過期。
+  // handler 為冪等的 setUser(null)，多個並發 401 重複觸發也安全。
+  if (response.status === 401 && !path.startsWith("/auth/")) {
+    sessionExpiredHandler?.();
+  }
   // 僅對 csrf_token_invalid 重試:此 403 由中介層在路由處理前產生,動作
   // 保證未執行,重試安全;其他 403(授權、Origin 閘門)原樣回傳。
   if (response.status === 403 && usedFetchedToken) {

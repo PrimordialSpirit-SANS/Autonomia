@@ -28,7 +28,11 @@ const ALLOWED_OPTION_KEYS = new Set([
 ]);
 const AI_SERVICE_ALIASES = new Set(["/developer", "/developer/ai-api", "#ai-api"]);
 
-function optionError(message: string, code = "INVALID_AI_KEY_CONFIGURATION") {
+// 金鑰選項驗證失敗的穩定公開錯誤碼。與 console 端 AutonomiaPublicErrorCode
+// 聯集（autonomiaPublicContract.ts 的 ERROR_MESSAGE_KEYS）對齊：未註冊的
+// 碼會被前端 knownErrorCode 丟棄、退化為泛用訊息，後端的具體 400 訊息
+// （如「白名單引用了不存在的模型」）因此不可見。
+function optionError(message: string, code = "INVALID_AI_KEY_OPTIONS") {
   const error = new TypeError(message) as TypeError & { code?: string };
   error.code = code;
   return error;

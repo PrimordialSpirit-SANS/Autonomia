@@ -77,6 +77,37 @@ test("Hono key lifecycle and public authentication enforce the shared contract",
     assert.match(auth, new RegExp(code));
 });
 
+// 金鑰管理錯誤碼的跨端契約：gateway 對外發射的每個穩定碼都必須註冊在
+// console 端 ERROR_MESSAGE_KEYS（含 6 語系文案）；否則前端
+// normalizeAutonomiaError 的 knownErrorCode 會丟棄該碼，使用者只能看到
+// 泛用訊息，後端的具體驗證原因（如白名單模型不存在）不可見。
+test("key management error codes are registered in the console error contract", () => {
+  const route = read("apps/gateway/src/routes/aiDeveloper.ts");
+  const coreKeys = read("packages/core/src/apiKeys.ts");
+  const consoleContract = read("apps/console/src/lib/autonomia/api/autonomiaPublicContract.ts");
+  // 對外發射的穩定碼（ gateway 與 console ERROR_MESSAGE_KEYS 中都以引號字串出現；
+  // 本檔註解以無引號形式提及舊碼，不受下方的幻影碼禁合約限制）。
+  for (const code of ["AI_KEY_LIMIT", "INVALID_AI_KEY_OPTIONS", "AI_KEY_UNAVAILABLE"]) {
+    assert.match(route, new RegExp(`["']${code}["']`), `${code} missing in gateway`);
+    assert.match(consoleContract, new RegExp(`${code}: `), `${code} missing in console ERROR_MESSAGE_KEYS`);
+  }
+  // 舊的幻影碼（整個 console 零出現）不得回歸。
+  for (const stale of [
+    "INVALID_AI_KEY_CONFIGURATION",
+    "AI_KEY_CONFIGURATION_UNAVAILABLE",
+    "AI_KEY_MANAGEMENT_UNAVAILABLE",
+  ]) {
+    assert.doesNotMatch(
+      route,
+      new RegExp(`["']${stale}["']`),
+      `${stale} must not be re-emitted by the gateway`,
+    );
+    assert.doesNotMatch(coreKeys, new RegExp(`["']${stale}["']`), `${stale} must not be re-emitted by core`);
+  }
+  // core 的 optionError 預設碼也必須是註冊碼。
+  assert.match(coreKeys, /optionError\(message: string, code = "INVALID_AI_KEY_OPTIONS"\)/);
+});
+
 test("Standalone gateway pins the Node entrypoint and workspace scripts", () => {
   const entrypoint = read("apps/gateway/src/nodeServer.ts");
   const maintenance = read("apps/gateway/src/utils/maintenance.ts");

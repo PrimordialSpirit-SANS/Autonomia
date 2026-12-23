@@ -365,7 +365,13 @@ paths:
         per-key RPM/in-flight admission as the public face, but authenticates
         with the console session and an ephemeral session credential instead
         of a long-lived API key. SN-16 fix: previously implemented but missing
-        from this contract.
+        from this contract. Once past session authentication, responses use
+        the same OpenAI error envelope and status-code set as the public
+        /api/ai/v1/chat/completions pipeline (400 validation, 402 billing,
+        404 model_not_found, 408 request_cancelled, 409 idempotency, 413
+        request_too_large, 429 rate limits, 503 service_unavailable); 401
+        (session expired or revoked) and pre-handler 403 use the flat
+        management envelope {error, code}.
       security:
         - SessionCookie: []
       parameters:
@@ -383,10 +389,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatCompletionResponse'
+        '400':
+          $ref: '#/components/responses/PublicError'
         '401':
           $ref: '#/components/responses/ManagementError'
+        '402':
+          $ref: '#/components/responses/PublicError'
         '403':
           $ref: '#/components/responses/ManagementError'
+        '404':
+          $ref: '#/components/responses/PublicError'
+        '408':
+          $ref: '#/components/responses/PublicError'
+        '409':
+          $ref: '#/components/responses/PublicError'
+        '413':
+          $ref: '#/components/responses/PublicError'
+        '429':
+          $ref: '#/components/responses/PublicError'
+        '503':
+          $ref: '#/components/responses/PublicError'
 
   /api/ai/developer/usage/summary:
     get:
@@ -550,6 +572,8 @@ components:
         type: string
         minLength: 1
         maxLength: 200
+        pattern: '^[\x21-\x7E]{1,200}$'
+        description: 1-200 visible (printable, non-space) ASCII characters; whitespace or non-ASCII keys are rejected with 400 invalid_request.
     CsrfToken:
       name: X-CSRF-Token
       in: header
@@ -743,7 +767,8 @@ components:
                           url:
                             type: string
                             minLength: 1
-                            maxLength: 8192
+                            description: https:// image URLs are limited to 8192 characters; data:image/ data URLs may carry up to 4194304 characters (about 3MB of binary image data).
+                            maxLength: 4194304
                             pattern: '^(https://|data:image/)'
         tool_call_id:
           type: string
@@ -766,6 +791,7 @@ components:
         messages:
           type: array
           minItems: 1
+          maxItems: 256
           items:
             $ref: '#/components/schemas/ChatMessage'
         stream:
@@ -982,7 +1008,8 @@ components:
                       image_url:
                         type: string
                         minLength: 1
-                        maxLength: 8192
+                        description: https:// image URLs are limited to 8192 characters; data:image/ data URLs may carry up to 4194304 characters (about 3MB of binary image data). Accepts either a bare URL string or an {url} object.
+                        maxLength: 4194304
                         pattern: '^(https://|data:image/)'
 
     ResponsesObject:
@@ -1266,9 +1293,8 @@ components:
             - "null"
           description: Maximum cumulative spend in USD for this key; null means unlimited.
         spend_used_usd:
-          type: integer
-          minimum: 0
-          description: Points cumulatively consumed by successful requests using this key.
+          type: string
+          description: Points cumulatively consumed by successful requests using this key, fixed 6-decimal USD string (micro-USD exact).
         idempotency_replay_ttl_seconds:
           type: integer
           minimum: 0

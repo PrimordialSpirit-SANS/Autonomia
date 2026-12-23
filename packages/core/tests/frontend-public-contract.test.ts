@@ -72,6 +72,8 @@ test("frontend preserves native Autonomia error codes without trusting response 
 });
 
 test("frontend usage normalization discards stale routing metadata", () => {
+  // fixture 形狀遵循 docs/openapi.yaml UsageLog 契約：金額欄位為 *_usd
+  // 固定 6 位小數字串（gateway 修復後的真實回應形狀）。
   const staleLog = {
     request_id: "req_public",
     created_at: "2026-07-15T00:00:00.000Z",
@@ -84,9 +86,9 @@ test("frontend usage normalization discards stale routing metadata", () => {
     input_tokens: 5,
     output_tokens: 2,
     total_tokens: 7,
-    reserved_usd_micros: 3,
-    charged_usd_micros: 2,
-    refunded_usd_micros: 1,
+    reserved_usd: "0.000003",
+    charged_usd: "0.000002",
+    refunded_usd: "0.000001",
     latency_ms: 100,
     error_code: "provider_unavailable",
     route_id: "vendor-route",
@@ -100,6 +102,10 @@ test("frontend usage normalization discards stale routing metadata", () => {
 
   assert.equal(log.actual_model, log.requested_model);
   assert.equal(log.provider, "autonomia");
+  // 金額欄位經 normalize 後仍為字串且值保留（LogsPage 顯示依賴此欄位）。
+  assert.equal(log.reserved_usd, "0.000003");
+  assert.equal(log.charged_usd, "0.000002");
+  assert.equal(log.refunded_usd, "0.000001");
   assert.equal(log.error_code, "request_failed");
   assert.doesNotMatch(JSON.stringify(log), /openrouter|owner\/vendor-model|vendor-route|opaque-upstream-id/i);
 
@@ -110,6 +116,7 @@ test("frontend usage normalization discards stale routing metadata", () => {
   });
   assert.equal("upstream_request_id" in detail, false);
   assert.equal(detail.fallback_count, 0);
+  assert.equal(detail.charged_usd, "0.000002");
   assert.doesNotMatch(JSON.stringify(detail), /openrouter|upstream-id|vendor-route/i);
 });
 

@@ -95,9 +95,14 @@ function normalizeLog(row: any) {
     input_tokens: safeNumber(row.input_tokens),
     output_tokens: safeNumber(row.output_tokens),
     total_tokens: safeNumber(row.total_tokens),
-    reserved_usd_micros: safeNumber(row.reserved_usd_micros),
-    charged_usd_micros: safeNumber(row.charged_usd_micros),
-    refunded_usd_micros: safeNumber(row.refunded_usd_micros),
+    // 金額欄位遵循 docs/openapi.yaml 的 UsageLog 契約:名為 *_usd、
+    // 固定 6 位小數字串（µUSD 精確；與 summary 的 balance_usd/charged_usd
+    // 同一格式）。修復前輸出 *_usd_micros 數字，違反 schema 的 required
+    // 欄位名與 additionalProperties: false，且 console 端按契約讀
+    // record.charged_usd 得 undefined，LogsPage 每列顯示 $0.00。
+    reserved_usd: usdMicrosToDecimalString(row.reserved_usd_micros || 0),
+    charged_usd: usdMicrosToDecimalString(row.charged_usd_micros || 0),
+    refunded_usd: usdMicrosToDecimalString(row.refunded_usd_micros || 0),
     latency_ms: row.total_latency_ms == null ? null : Number(row.total_latency_ms),
     first_token_latency_ms: row.first_token_ms == null ? null : Number(row.first_token_ms),
     error_code: publicErrorCode(row.error_code),
